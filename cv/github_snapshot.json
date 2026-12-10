@@ -1,13 +1,69 @@
 [
   {
+    "name": "AgentProof",
+    "description": "",
+    "url": "https://github.com/AseelHerzallah1/AgentProof",
+    "languages": {
+      "Python": 327080,
+      "HCL": 3706,
+      "Mako": 610,
+      "PowerShell": 437,
+      "Shell": 403,
+      "Dockerfile": 252
+    }
+  },
+  {
+    "name": "Aseels-workspace",
+    "description": "RAG-powered portfolio and private AI workspace with FastAPI, Next.js, streaming responses, Google auth, and per-user document retrieval.",
+    "url": "https://github.com/AseelHerzallah1/Aseels-workspace",
+    "languages": {
+      "JavaScript": 124264,
+      "Python": 19675,
+      "CSS": 8512
+    }
+  },
+  {
+    "name": "globalcart-operations-agent",
+    "description": "An autonomous AI agent for resolving complex customer support cases using tool calling, business rules, structured decisions, and guardrails.",
+    "url": "https://github.com/AseelHerzallah1/globalcart-operations-agent",
+    "languages": {
+      "Python": 329955
+    }
+  },
+  {
     "name": "llm-gateway",
     "description": "OpenAI-compatible LLM gateway with streaming, semantic cache, multi-provider routing, observability, and optional PII redaction.",
     "url": "https://github.com/AseelHerzallah1/llm-gateway",
     "languages": {
-      "Python": 277367,
+      "Python": 556353,
       "HTML": 8518,
       "Mako": 650,
       "Dockerfile": 346
+    }
+  },
+  {
+    "name": "aseel-portfolio",
+    "description": "Personal developer portfolio showcasing my backend, AI, and software engineering projects. Built with Next.js and TypeScript.",
+    "url": "https://github.com/AseelHerzallah1/aseel-portfolio",
+    "languages": {
+      "TypeScript": 48575,
+      "CSS": 2520,
+      "JavaScript": 559
+    }
+  },
+  {
+    "name": "AseelHerzallah1",
+    "description": "",
+    "url": "https://github.com/AseelHerzallah1/AseelHerzallah1",
+    "languages": {}
+  },
+  {
+    "name": "MatchFlow",
+    "description": "Personal job-search pipeline: RSS + Telegram intake, AI scoring vs my CV, Notion CRM, alerts + cover letters at strong matches. n8n, FastAPI, OpenAI.",
+    "url": "https://github.com/AseelHerzallah1/MatchFlow",
+    "languages": {
+      "Python": 35067,
+      "PowerShell": 2732
     }
   },
   {
@@ -30,16 +86,6 @@
     }
   },
   {
-    "name": "Aseels-workspace",
-    "description": "",
-    "url": "https://github.com/AseelHerzallah1/Aseels-workspace",
-    "languages": {
-      "JavaScript": 124264,
-      "Python": 19675,
-      "CSS": 8512
-    }
-  },
-  {
     "name": "twitter-clone",
     "description": "Classic Twitter clone with timelines, reposts, DMs, Nest AI, and profiles — MERN stack, live on Vercel + Render.",
     "url": "https://github.com/AseelHerzallah1/twitter-clone",
@@ -48,22 +94,6 @@
       "CSS": 1558,
       "HTML": 559
     }
-  },
-  {
-    "name": "aseel-portfolio",
-    "description": "",
-    "url": "https://github.com/AseelHerzallah1/aseel-portfolio",
-    "languages": {
-      "TypeScript": 45506,
-      "CSS": 2520,
-      "JavaScript": 559
-    }
-  },
-  {
-    "name": "AseelHerzallah1",
-    "description": "",
-    "url": "https://github.com/AseelHerzallah1/AseelHerzallah1",
-    "languages": {}
   },
   {
     "name": "Operating-Systems---BGU",
@@ -77,15 +107,6 @@
       "Dockerfile": 2553,
       "Perl": 2174,
       "Emacs Lisp": 258
-    }
-  },
-  {
-    "name": "MatchFlow",
-    "description": "Personal job-search pipeline: RSS + Telegram intake, AI scoring vs my CV, Notion CRM, alerts + cover letters at strong matches. n8n, FastAPI, OpenAI.",
-    "url": "https://github.com/AseelHerzallah1/MatchFlow",
-    "languages": {
-      "Python": 30858,
-      "PowerShell": 2732
     }
   },
   {
