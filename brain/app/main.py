@@ -1,10 +1,18 @@
 from fastapi import Depends, FastAPI, Header, HTTPException
+from openai import APIError, AuthenticationError, BadRequestError
 
 from brain.app.config import CV_PATH, GITHUB_CONTEXT_PATH, settings
 from brain.app.services.github_profile import sync_github_context
-from brain.app.models import AnalyzeRequest, AnalyzeResponse, HealthResponse
+from brain.app.models import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    HealthResponse,
+    MarketAnalysisRequest,
+    MarketAnalysisResponse,
+)
 from brain.app.services.alerts import dispatch_alerts
 from brain.app.services.analyzer import BrainAnalyzer
+from brain.app.services.market_analyzer import MarketAnalyzer
 from brain.app.services.notion_client import NotionCRM
 
 app = FastAPI(
@@ -14,6 +22,7 @@ app = FastAPI(
 )
 
 analyzer = BrainAnalyzer()
+market_analyzer = MarketAnalyzer()
 
 
 def verify_api_key(x_api_key: str | None = Header(default=None)) -> None:
@@ -31,6 +40,7 @@ def root() -> dict:
         "docs": "/docs",
         "analyze": "POST /api/v1/analyze",
         "pipeline": "POST /api/v1/pipeline",
+        "market_analysis": "POST /api/v1/market-analysis",
         "repo": "https://github.com/AseelHerzallah1/MatchFlow",
     }
 
@@ -108,3 +118,23 @@ def full_pipeline(
         out["alerts"] = dispatch_alerts(result)
 
     return out
+
+
+@app.post("/api/v1/market-analysis", response_model=MarketAnalysisResponse)
+def analyze_market(
+    body: MarketAnalysisRequest,
+    _: None = Depends(verify_api_key),
+) -> MarketAnalysisResponse:
+    if not settings.openai_api_key:
+        raise HTTPException(status_code=503, detail="OPENAI_API_KEY not configured")
+    try:
+        return market_analyzer.analyze_market(
+            jobs=body.jobs,
+            max_priorities=body.max_priorities,
+        )
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=502, detail=f"OpenAI authentication failed: {exc}") from exc
+    except BadRequestError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid AI request: {exc}") from exc
+    except APIError as exc:
+        raise HTTPException(status_code=502, detail=f"Upstream AI error: {exc}") from exc

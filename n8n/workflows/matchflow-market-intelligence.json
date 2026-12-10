@@ -1,0 +1,710 @@
+{
+  "name": "MatchFlow — Weekly Market Intelligence (RSS/Manual → Brain → Notion → Telegram)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Phase 01 — Trigger & Input\n- Weekly Schedule (Mon 09:00) or Manual Demo trigger\n- Set `useManualBatch = true` + paste real jobs into `manualJobsJson` for offline/demo runs\n- Otherwise fetches configured RSS feed and filters for junior SWE / backend / DevOps / AI infra roles",
+        "height": 220,
+        "width": 520,
+        "color": 4
+      },
+      "id": "mi-note-01",
+      "name": "Note: Phase 01 — Trigger & Filtering",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-560, -340]
+    },
+    {
+      "parameters": {
+        "content": "## Phase 02 — Deduplicate, Batch & AI Analysis\n- Deduplicates by normalized URL / text and caps at 10 unique jobs\n- Empty batches stop BEFORE AI and notify Telegram\n- < 5 jobs proceeds honestly with a low-sample warning (never fabricates jobs)\n- Calls `POST /api/v1/market-analysis` (no nested retries; backend handles transient AI retries)",
+        "height": 220,
+        "width": 560,
+        "color": 5
+      },
+      "id": "mi-note-02",
+      "name": "Note: Phase 02 — Batch & Brain API",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [220, -340]
+    },
+    {
+      "parameters": {
+        "content": "## Phase 03 — Notion Learning KB (Upsert)\n- Stores top 2–3 learning priorities in a separate Learning database\n- Queries by Skill title: updates analysis fields if found, creates with `Status = To Learn` if new\n- NEVER overwrites an existing learning Status\n- Failures do not block Telegram delivery",
+        "height": 220,
+        "width": 660,
+        "color": 6
+      },
+      "id": "mi-note-03",
+      "name": "Note: Phase 03 — Notion Knowledge Base",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [980, -340]
+    },
+    {
+      "parameters": {
+        "content": "## Phase 04 — Telegram Report & Error Alerts\n- Distinguishes Top 3 Market Skills vs. Personal Learning Priorities\n- Includes weekly task, hours, AI cost, and Notion sync status\n- Enforces Telegram 4096-char limit and sanitizes error messages",
+        "height": 220,
+        "width": 480,
+        "color": 7
+      },
+      "id": "mi-note-04",
+      "name": "Note: Phase 04 — Telegram & Errors",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1820, -340]
+    },
+    {
+      "parameters": {},
+      "id": "mi-trigger-manual",
+      "name": "▶ Manual Trigger (Demo)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-520, 120]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [1],
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "mi-trigger-weekly",
+      "name": "Weekly Schedule (Mon 09:00)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-520, -60]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-brain-url",
+              "name": "brainUrl",
+              "value": "https://matchflow-tgvm.onrender.com",
+              "type": "string"
+            },
+            {
+              "id": "cfg-rss-url",
+              "name": "rssUrl",
+              "value": "https://weworkremotely.com/categories/remote-full-stack-programming-jobs.rss",
+              "type": "string"
+            },
+            {
+              "id": "cfg-notion-db",
+              "name": "notionLearningDbId",
+              "value": "REPLACE_WITH_NOTION_LEARNING_DATABASE_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-tg-chat",
+              "name": "telegramChatId",
+              "value": "REPLACE_WITH_TELEGRAM_CHAT_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-max-jobs",
+              "name": "maxJobs",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "cfg-min-target",
+              "name": "minTargetJobs",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "cfg-use-manual",
+              "name": "useManualBatch",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "cfg-manual-jobs",
+              "name": "manualJobsJson",
+              "value": "[]",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "mi-config",
+      "name": "⚙️ Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-280, 20]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-manual-mode",
+              "leftValue": "={{ $json.useManualBatch }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "mi-if-manual",
+      "name": "Manual Batch Mode?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-60, 20]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('⚙️ Config').first().json;\nlet parsed = [];\ntry {\n  parsed = JSON.parse(cfg.manualJobsJson || '[]');\n} catch (err) {\n  throw new Error('Invalid JSON in Config.manualJobsJson: ' + err.message);\n}\nif (!Array.isArray(parsed)) {\n  throw new Error('Config.manualJobsJson must be a JSON array of job objects');\n}\n\nconst valid = parsed\n  .filter((j) => j && typeof j.job_text === 'string' && j.job_text.trim().length >= 40)\n  .map((j) => ({\n    json: {\n      job_text: j.job_text.trim(),\n      job_url: typeof j.job_url === 'string' && j.job_url.trim() ? j.job_url.trim() : null,\n      title: typeof j.title === 'string' && j.title.trim() ? j.title.trim() : null,\n      company: typeof j.company === 'string' && j.company.trim() ? j.company.trim() : null,\n      source: 'manual'\n    }\n  }));\n\nif (valid.length === 0) {\n  return [{ json: { _noMatch: true, sourceMode: 'manual' } }];\n}\nreturn valid;"
+      },
+      "id": "mi-parse-manual",
+      "name": "Parse Manual Job Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [180, -80]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.rssUrl }}",
+        "options": {}
+      },
+      "id": "mi-rss-read",
+      "name": "RSS Job Feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [160, 140],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\n\nconst juniorKeywords = [\n  'junior', 'entry level', 'entry-level', 'intern', 'graduate',\n  'student', '0-2', '1-2', 'new grad', 'early career',\n  'engineer i', 'engineer 1', 'associate engineer'\n];\nconst domainKeywords = [\n  'software', 'developer', 'engineer', 'backend', 'back-end',\n  'full stack', 'full-stack', 'devops', 'sre', 'platform',\n  'infrastructure', 'cloud', 'ai', 'mlops', 'machine learning',\n  'python', 'node', 'typescript', 'go', 'java', 'kubernetes', 'docker'\n];\nconst seniorExclusions = [\n  'senior', 'staff engineer', 'principal', 'lead engineer',\n  '5+ years', '6+ years', '7+ years', '8+ years', '10+ years',\n  'head of', 'director', 'vp of', 'architect', 'engineering manager'\n];\n\nconst stripHtml = (s) => (s || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\n\nconst matched = [];\nfor (const item of items) {\n  const title = stripHtml(item.json.title || '');\n  const body = stripHtml(item.json.contentSnippet || item.json.content || item.json.description || '');\n  const combined = (title + ' ' + body).trim();\n  const lower = combined.toLowerCase();\n\n  if (combined.length < 40) continue;\n  const isDomain = domainKeywords.some((k) => lower.includes(k));\n  if (!isDomain) continue;\n\n  const isJunior = juniorKeywords.some((k) => lower.includes(k));\n  const isSenior = seniorExclusions.some((k) => lower.includes(k));\n  if (isSenior && !isJunior) continue;\n  if (!isJunior) continue;\n\n  matched.push({\n    json: {\n      job_text: combined.slice(0, 4000),\n      job_url: (item.json.link || item.json.guid || '').trim() || null,\n      title: title || null,\n      company: (item.json.creator || item.json.author || '').trim() || null,\n      source: 'rss'\n    }\n  });\n}\n\nif (matched.length === 0) {\n  return [{ json: { _noMatch: true, sourceMode: 'rss' } }];\n}\nreturn matched;"
+      },
+      "id": "mi-filter-jobs",
+      "name": "Filter Junior/Backend/DevOps/AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [380, 140]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('⚙️ Config').first().json;\nconst maxJobs = Number(cfg.maxJobs || 10);\nconst minTargetJobs = Number(cfg.minTargetJobs || 5);\nconst sourceMode = cfg.useManualBatch ? 'manual' : 'rss';\n\nconst rawItems = $input.all().filter((i) => i.json && !i.json._noMatch && i.json.job_text);\nconst seen = new Set();\nconst uniqueJobs = [];\nlet duplicatesRemoved = 0;\n\nfor (const item of rawItems) {\n  const text = String(item.json.job_text || '').trim();\n  if (text.length < 40) continue;\n\n  const url = item.json.job_url ? String(item.json.job_url).trim().toLowerCase().replace(/\\/+$/, '') : '';\n  const key = url ? 'url:' + url : 'txt:' + text.replace(/\\s+/g, ' ').toLowerCase().slice(0, 300);\n\n  if (seen.has(key)) {\n    duplicatesRemoved += 1;\n    continue;\n  }\n  seen.add(key);\n  uniqueJobs.push({\n    job_text: text,\n    job_url: item.json.job_url || null,\n    title: item.json.title || null,\n    company: item.json.company || null,\n    source: item.json.source || sourceMode\n  });\n  if (uniqueJobs.length >= maxJobs) break;\n}\n\nreturn [\n  {\n    json: {\n      jobs: uniqueJobs,\n      max_priorities: 3,\n      uniqueCount: uniqueJobs.length,\n      duplicatesRemoved,\n      minTargetJobs,\n      belowTarget: uniqueJobs.length > 0 && uniqueJobs.length < minTargetJobs,\n      sourceMode\n    }\n  }\n];"
+      },
+      "id": "mi-dedupe-batch",
+      "name": "Deduplicate & Batch (Max 10)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [600, 20]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-jobs",
+              "leftValue": "={{ $json.uniqueCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "mi-if-has-jobs",
+      "name": "Has Unique Jobs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [820, 20]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const batch = $input.first().json;\nconst lines = [\n  'MatchFlow Weekly Market Intelligence',\n  '',\n  'Status: No relevant job postings found this run (0 unique jobs).',\n  'Source mode: ' + (batch.sourceMode || 'rss'),\n  'AI analysis was skipped to avoid unnecessary API cost.',\n  '',\n  'Tip: Check the RSS feed URL in Config or switch useManualBatch = true with real postings.'\n];\nreturn [{ json: { telegramText: lines.join('\\n') } }];"
+      },
+      "id": "mi-empty-notice",
+      "name": "Format Empty Batch Notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1060, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('⚙️ Config').first().json.brainUrl }}/api/v1/market-analysis",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobs: $json.jobs, max_priorities: $json.max_priorities }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "mi-brain-api",
+      "name": "MatchFlow Brain — Market Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1060, -40],
+      "retryOnFail": false,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_BRAIN_API_CRED_ID",
+          "name": "MatchFlow Brain API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-valid-jobs",
+              "leftValue": "={{ Number($json.unique_jobs_analyzed || 0) }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "cond-has-priorities",
+              "leftValue": "={{ Array.isArray($json.top_priorities) ? $json.top_priorities.length : 0 }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "mi-validate-ai",
+      "name": "Validate AI Response",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1300, -40]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const analysis = $input.first().json;\nconst today = new Date().toISOString().slice(0, 10);\n\nconst freqBySkill = {};\nfor (const m of (analysis.market_skills || [])) {\n  freqBySkill[String(m.skill || '').trim().toLowerCase()] = m;\n}\nconst planBySkill = {};\nfor (const p of (analysis.learning_plan || [])) {\n  planBySkill[String(p.skill || '').trim().toLowerCase()] = p;\n}\n\nconst priorities = (analysis.top_priorities || []).slice(0, 3);\nreturn priorities.map((p) => {\n  const key = String(p.skill || '').trim().toLowerCase();\n  const freq = freqBySkill[key] || {};\n  const plan = planBySkill[key] || {};\n\n  const topics = (plan.topics || []).map((t) => '- ' + t).join('\\n').slice(0, 1900);\n  const resources = (plan.resources || [])\n    .map((r) => '- ' + r.title + ' (' + r.resource_type + '): ' + r.url)\n    .join('\\n')\n    .slice(0, 1900);\n  const mp = plan.mini_project || {};\n  const deliverables = (mp.deliverables || []).map((d) => '- ' + d).join('\\n');\n  const miniProject = [mp.title, mp.description, deliverables ? 'Deliverables:\\n' + deliverables : '']\n    .filter(Boolean)\n    .join('\\n')\n    .slice(0, 1900);\n\n  return {\n    json: {\n      skill: p.skill,\n      normalizedSkill: key,\n      frequencyPct: Number(freq.frequency_pct ?? 0),\n      jobsCount: Number(p.total_jobs ?? freq.total_jobs ?? 0),\n      requiredCount: Number(p.required_count ?? 0),\n      preferredCount: Number(p.preferred_count ?? 0),\n      evidenceLevel: p.evidence_level || 'none',\n      priorityScore: Number(p.priority_score ?? 0),\n      learningTopics: topics || 'See weekly report',\n      resourcesText: resources || 'No resources generated',\n      miniProjectText: miniProject || 'No mini-project generated',\n      lastAnalyzed: today\n    }\n  };\n});"
+      },
+      "id": "mi-prepare-notion",
+      "name": "Prepare Top 2-3 Learning Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, -60]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.notion.com/v1/databases/{{ $('⚙️ Config').first().json.notionLearningDbId }}/query",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filter: { property: 'Skill', title: { equals: $json.skill } }, page_size: 1 }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "mi-notion-query",
+      "name": "Notion: Query Existing Skill",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1760, -60],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_NOTION_CRED_ID",
+          "name": "Notion API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-notion-query-ok",
+              "leftValue": "={{ $json.error ? 'error' : 'ok' }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "mi-notion-query-ok",
+      "name": "Notion Query OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1980, -60]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-skill-exists",
+              "leftValue": "={{ Array.isArray($json.results) ? $json.results.length : 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "mi-skill-exists",
+      "name": "Skill Exists in Notion?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2200, -120]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.notion.com/v1/pages/{{ $json.results[0].id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { 'Frequency (%)': { number: $('Prepare Top 2-3 Learning Rows').item.json.frequencyPct }, 'Jobs Count': { number: $('Prepare Top 2-3 Learning Rows').item.json.jobsCount }, 'Required Count': { number: $('Prepare Top 2-3 Learning Rows').item.json.requiredCount }, 'Preferred Count': { number: $('Prepare Top 2-3 Learning Rows').item.json.preferredCount }, 'Evidence Level': { select: { name: $('Prepare Top 2-3 Learning Rows').item.json.evidenceLevel } }, 'Priority Score': { number: $('Prepare Top 2-3 Learning Rows').item.json.priorityScore }, 'Learning Topics': { rich_text: [{ text: { content: $('Prepare Top 2-3 Learning Rows').item.json.learningTopics } }] }, 'Resources': { rich_text: [{ text: { content: $('Prepare Top 2-3 Learning Rows').item.json.resourcesText } }] }, 'Mini Project': { rich_text: [{ text: { content: $('Prepare Top 2-3 Learning Rows').item.json.miniProjectText } }] }, 'Last Analyzed': { date: { start: $('Prepare Top 2-3 Learning Rows').item.json.lastAnalyzed } } } }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "mi-notion-update",
+      "name": "Notion: Update Skill (Keep Status)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2440, -200],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_NOTION_CRED_ID",
+          "name": "Notion API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/pages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ parent: { database_id: $('⚙️ Config').first().json.notionLearningDbId }, properties: { 'Skill': { title: [{ text: { content: $('Prepare Top 2-3 Learning Rows').item.json.skill } }] }, 'Frequency (%)': { number: $('Prepare Top 2-3 Learning Rows').item.json.frequencyPct }, 'Jobs Count': { number: $('Prepare Top 2-3 Learning Rows').item.json.jobsCount }, 'Required Count': { number: $('Prepare Top 2-3 Learning Rows').item.json.requiredCount }, 'Preferred Count': { number: $('Prepare Top 2-3 Learning Rows').item.json.preferredCount }, 'Evidence Level': { select: { name: $('Prepare Top 2-3 Learning Rows').item.json.evidenceLevel } }, 'Priority Score': { number: $('Prepare Top 2-3 Learning Rows').item.json.priorityScore }, 'Learning Topics': { rich_text: [{ text: { content: $('Prepare Top 2-3 Learning Rows').item.json.learningTopics } }] }, 'Resources': { rich_text: [{ text: { content: $('Prepare Top 2-3 Learning Rows').item.json.resourcesText } }] }, 'Mini Project': { rich_text: [{ text: { content: $('Prepare Top 2-3 Learning Rows').item.json.miniProjectText } }] }, 'Status': { select: { name: 'To Learn' } }, 'Last Analyzed': { date: { start: $('Prepare Top 2-3 Learning Rows').item.json.lastAnalyzed } } } }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "mi-notion-create",
+      "name": "Notion: Create Skill (To Learn)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2440, -40],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_NOTION_CRED_ID",
+          "name": "Notion API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 3
+      },
+      "id": "mi-merge-notion",
+      "name": "Merge Notion Outcomes",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [2680, -60]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const notionItems = $input.all();\nconst analysis = $('MatchFlow Brain — Market Analysis').first().json;\nconst batch = $('Deduplicate & Batch (Max 10)').first().json;\n\nconst expectedCount = (analysis.top_priorities || []).slice(0, 3).length;\nlet savedCount = 0;\nlet failedCount = 0;\nfor (const item of notionItems) {\n  if (item.json && item.json.id && !item.json.error) {\n    savedCount += 1;\n  } else {\n    failedCount += 1;\n  }\n}\n\nconst uniqueJobs = analysis.unique_jobs_analyzed || 0;\nconst lines = [];\nlines.push('MatchFlow Weekly Market Intelligence');\nlines.push('Unique jobs analyzed: ' + uniqueJobs);\nif (batch.belowTarget) {\n  lines.push('Note: Only ' + uniqueJobs + ' relevant jobs were available (target: ' + batch.minTargetJobs + '-10). No postings were fabricated.');\n}\nlines.push('');\n\nlines.push('TOP 3 MARKET SKILLS (Overall Demand):');\nconst topMarket = (analysis.market_skills || []).slice(0, 3);\nfor (let i = 0; i < topMarket.length; i++) {\n  const m = topMarket[i];\n  lines.push(\n    (i + 1) + '. ' + m.skill + ' — ' + m.total_jobs + '/' + uniqueJobs +\n    ' jobs (' + m.frequency_pct + '%, ' + m.required_count + ' req / ' + m.preferred_count + ' pref)'\n  );\n}\nlines.push('');\n\nlines.push('YOUR TOP LEARNING PRIORITIES (Gap-Adjusted):');\nconst planBySkill = {};\nfor (const lp of (analysis.learning_plan || [])) {\n  planBySkill[String(lp.skill || '').trim().toLowerCase()] = lp;\n}\nfor (const p of (analysis.top_priorities || []).slice(0, 3)) {\n  lines.push(p.rank + '. ' + p.skill + ' [score ' + p.priority_score + ', evidence: ' + p.evidence_level + ']');\n  lines.push('   Why: ' + p.rationale);\n  const lp = planBySkill[String(p.skill || '').trim().toLowerCase()];\n  if (lp && Array.isArray(lp.resources) && lp.resources.length > 0) {\n    const resText = lp.resources.slice(0, 2).map((r) => r.title + ': ' + r.url).join(' | ');\n    lines.push('   Resources (AI-suggested, unverified): ' + resText);\n  }\n}\nlines.push('');\n\nconst wt = analysis.weekly_task || {};\nif (wt.title) {\n  lines.push('WEEKLY TASK (' + (wt.estimated_hours || '?') + 'h — ' + (wt.skill || '') + '):');\n  lines.push(wt.title + ' — ' + (wt.description || ''));\n  lines.push('');\n}\n\nconst tu = analysis.token_usage || {};\nconst cost = typeof tu.estimated_cost_usd === 'number' ? '$' + tu.estimated_cost_usd.toFixed(6) : 'n/a';\nlines.push('AI Usage: ' + (tu.total_tokens || 0) + ' tokens | Est. cost: ' + cost);\n\nif (failedCount > 0 || savedCount < expectedCount) {\n  lines.push('Notion Sync: WARNING — failed for ' + Math.max(failedCount, expectedCount - savedCount) + '/' + expectedCount + ' skills (saved ' + savedCount + '). Check Notion DB ID & credentials.');\n} else {\n  lines.push('Notion Sync: Saved ' + savedCount + '/' + expectedCount + ' learning priorities.');\n}\n\nlet text = lines.join('\\n');\nif (text.length > 3950) {\n  text = text.slice(0, 3910) + '\\n... (truncated for Telegram length limit)';\n}\n\nreturn [{ json: { telegramText: text, notionSaved: savedCount, notionFailed: failedCount } }];"
+      },
+      "id": "mi-format-telegram",
+      "name": "Format Weekly Telegram Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2900, -60]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('⚙️ Config').first().json.telegramChatId }}",
+        "text": "={{ $json.telegramText }}",
+        "additionalFields": {
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "mi-send-telegram",
+      "name": "Send Telegram Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [3140, 20],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_TELEGRAM_CRED_ID",
+          "name": "MatchFlow Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const item = $input.first()?.json || {};\nconst rawMsg = String(\n  item.error?.message ||\n  item.message ||\n  item.detail ||\n  'Workflow step failed or returned invalid AI output.'\n);\n\n// Redact any token-like strings so credentials are never leaked\nconst sanitized = rawMsg\n  .replace(/Bearer\\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')\n  .replace(/sk-[A-Za-z0-9_-]{10,}/g, '[REDACTED]')\n  .replace(/ntn_[A-Za-z0-9_-]{10,}/g, '[REDACTED]')\n  .replace(/secret_[A-Za-z0-9_-]{10,}/g, '[REDACTED]')\n  .slice(0, 600);\n\nconst text = [\n  'MatchFlow Market Intelligence — RUN FAILED',\n  '',\n  'Details: ' + sanitized,\n  '',\n  'No Notion rows were updated for this failed step. Check n8n execution logs for details.'\n].join('\\n');\n\nreturn [{ json: { telegramText: text } }];"
+      },
+      "id": "mi-format-error",
+      "name": "Format Error Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 260]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('⚙️ Config').first().json.telegramChatId }}",
+        "text": "={{ $json.telegramText }}",
+        "additionalFields": {
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "mi-send-error",
+      "name": "Send Telegram Error Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1780, 260],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_TELEGRAM_CRED_ID",
+          "name": "MatchFlow Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "▶ Manual Trigger (Demo)": {
+      "main": [[{ "node": "⚙️ Config", "type": "main", "index": 0 }]]
+    },
+    "Weekly Schedule (Mon 09:00)": {
+      "main": [[{ "node": "⚙️ Config", "type": "main", "index": 0 }]]
+    },
+    "⚙️ Config": {
+      "main": [[{ "node": "Manual Batch Mode?", "type": "main", "index": 0 }]]
+    },
+    "Manual Batch Mode?": {
+      "main": [
+        [{ "node": "Parse Manual Job Batch", "type": "main", "index": 0 }],
+        [{ "node": "RSS Job Feed", "type": "main", "index": 0 }]
+      ]
+    },
+    "Parse Manual Job Batch": {
+      "main": [[{ "node": "Deduplicate & Batch (Max 10)", "type": "main", "index": 0 }]]
+    },
+    "RSS Job Feed": {
+      "main": [
+        [{ "node": "Filter Junior/Backend/DevOps/AI", "type": "main", "index": 0 }],
+        [{ "node": "Format Error Alert", "type": "main", "index": 0 }]
+      ]
+    },
+    "Filter Junior/Backend/DevOps/AI": {
+      "main": [[{ "node": "Deduplicate & Batch (Max 10)", "type": "main", "index": 0 }]]
+    },
+    "Deduplicate & Batch (Max 10)": {
+      "main": [[{ "node": "Has Unique Jobs?", "type": "main", "index": 0 }]]
+    },
+    "Has Unique Jobs?": {
+      "main": [
+        [{ "node": "MatchFlow Brain — Market Analysis", "type": "main", "index": 0 }],
+        [{ "node": "Format Empty Batch Notice", "type": "main", "index": 0 }]
+      ]
+    },
+    "Format Empty Batch Notice": {
+      "main": [[{ "node": "Send Telegram Report", "type": "main", "index": 0 }]]
+    },
+    "MatchFlow Brain — Market Analysis": {
+      "main": [
+        [{ "node": "Validate AI Response", "type": "main", "index": 0 }],
+        [{ "node": "Format Error Alert", "type": "main", "index": 0 }]
+      ]
+    },
+    "Validate AI Response": {
+      "main": [
+        [{ "node": "Prepare Top 2-3 Learning Rows", "type": "main", "index": 0 }],
+        [{ "node": "Format Error Alert", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Top 2-3 Learning Rows": {
+      "main": [[{ "node": "Notion: Query Existing Skill", "type": "main", "index": 0 }]]
+    },
+    "Notion: Query Existing Skill": {
+      "main": [[{ "node": "Notion Query OK?", "type": "main", "index": 0 }]]
+    },
+    "Notion Query OK?": {
+      "main": [
+        [{ "node": "Skill Exists in Notion?", "type": "main", "index": 0 }],
+        [{ "node": "Merge Notion Outcomes", "type": "main", "index": 2 }]
+      ]
+    },
+    "Skill Exists in Notion?": {
+      "main": [
+        [{ "node": "Notion: Update Skill (Keep Status)", "type": "main", "index": 0 }],
+        [{ "node": "Notion: Create Skill (To Learn)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Notion: Update Skill (Keep Status)": {
+      "main": [[{ "node": "Merge Notion Outcomes", "type": "main", "index": 0 }]]
+    },
+    "Notion: Create Skill (To Learn)": {
+      "main": [[{ "node": "Merge Notion Outcomes", "type": "main", "index": 1 }]]
+    },
+    "Merge Notion Outcomes": {
+      "main": [[{ "node": "Format Weekly Telegram Report", "type": "main", "index": 0 }]]
+    },
+    "Format Weekly Telegram Report": {
+      "main": [[{ "node": "Send Telegram Report", "type": "main", "index": 0 }]]
+    },
+    "Format Error Alert": {
+      "main": [[{ "node": "Send Telegram Error Alert", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    { "name": "Place-IL" },
+    { "name": "Market-Intelligence" }
+  ]
+}

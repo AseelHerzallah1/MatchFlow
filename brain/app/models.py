@@ -72,3 +72,106 @@ class HealthResponse(BaseModel):
     github_loaded: bool
     github_username: str
     model: str
+
+
+# --- Market Analysis (Phase 1) ---
+
+
+class MarketJobInput(BaseModel):
+    job_text: str = Field(..., min_length=40, description="Raw job posting text")
+    job_url: str | None = None
+    title: str | None = None
+    company: str | None = None
+    source: JobSource = JobSource.manual
+
+
+class MarketAnalysisRequest(BaseModel):
+    jobs: list[MarketJobInput] = Field(
+        ...,
+        min_length=1,
+        max_length=25,
+        description="Batch of job postings to analyze (typically 5-10)",
+    )
+    max_priorities: int = Field(
+        default=3,
+        ge=2,
+        le=3,
+        description="Number of top learning priorities to generate plans for (2-3)",
+    )
+
+
+class SourceJobRef(BaseModel):
+    job_id: str
+    title: str | None = None
+    company: str | None = None
+    job_url: str | None = None
+    requirement: Literal["required", "preferred"]
+
+
+class MarketSkillFrequency(BaseModel):
+    skill: str
+    total_jobs: int = Field(..., ge=1)
+    required_count: int = Field(..., ge=0)
+    preferred_count: int = Field(..., ge=0)
+    frequency_pct: float = Field(..., ge=0.0, le=100.0)
+    source_jobs: list[SourceJobRef] = Field(default_factory=list)
+
+
+EvidenceLevel = Literal["demonstrated", "partial", "none"]
+
+
+class CandidateSkillEvidence(BaseModel):
+    skill: str
+    evidence_level: EvidenceLevel
+    evidence_summary: str
+
+
+class LearningPriority(BaseModel):
+    skill: str
+    rank: int = Field(..., ge=1)
+    priority_score: float = Field(..., ge=0.0, le=100.0)
+    demand_score: float = Field(..., ge=0.0, le=100.0)
+    gap_weight: float = Field(..., ge=0.0, le=1.0)
+    evidence_level: EvidenceLevel
+    total_jobs: int = Field(..., ge=1)
+    required_count: int = Field(..., ge=0)
+    preferred_count: int = Field(..., ge=0)
+    rationale: str
+
+
+class LearningResource(BaseModel):
+    title: str
+    url: str
+    resource_type: Literal["docs", "course", "tutorial", "book", "video"]
+
+
+class MiniProject(BaseModel):
+    title: str
+    description: str
+    deliverables: list[str] = Field(default_factory=list)
+
+
+class LearningPlanItem(BaseModel):
+    skill: str
+    topics: list[str] = Field(default_factory=list)
+    resources: list[LearningResource] = Field(default_factory=list)
+    mini_project: MiniProject
+
+
+class WeeklyTask(BaseModel):
+    title: str
+    skill: str
+    description: str
+    estimated_hours: float = Field(..., gt=0, le=20)
+    success_criteria: list[str] = Field(default_factory=list)
+
+
+class MarketAnalysisResponse(BaseModel):
+    unique_jobs_analyzed: int = Field(..., ge=1)
+    duplicates_removed: int = Field(..., ge=0)
+    market_skills: list[MarketSkillFrequency] = Field(default_factory=list)
+    candidate_evidence: list[CandidateSkillEvidence] = Field(default_factory=list)
+    top_priorities: list[LearningPriority] = Field(default_factory=list)
+    learning_plan: list[LearningPlanItem] = Field(default_factory=list)
+    weekly_task: WeeklyTask
+    token_usage: TokenUsage
